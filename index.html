@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="To-do">
+<meta name="theme-color" content="#111111">
+<title>To-do</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: #000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; }
+body { display: flex; justify-content: center; align-items: center; }
+.phone { width: 100%; max-width: 430px; height: 100vh; max-height: 932px; background: #111; position: relative; overflow: hidden; }
+
+/* PAGES with slide animation */
+.page { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; padding-bottom: 90px; display: none; -webkit-overflow-scrolling: touch; opacity: 0; transform: translateY(20px); transition: opacity 0.35s ease, transform 0.35s ease; }
+.page.active { display: block; }
+.page.visible { opacity: 1; transform: translateY(0); }
+
+/* HEADER */
+.header { padding: max(52px, env(safe-area-inset-top, 52px)) 24px 16px; display: flex; justify-content: space-between; align-items: flex-end; }
+.h-date { font-size: 13px; color: #555; margin-bottom: 4px; }
+.h-title { font-size: 32px; font-weight: 700; color: #fff; }
+.h-count { font-size: 13px; color: #666; background: #1c1c1e; padding: 5px 12px; border-radius: 99px; white-space: nowrap; transition: all 0.3s ease; }
+
+/* NAV */
+.nav { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(22,22,22,0.95); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-top: 0.5px solid #222; display: flex; justify-content: space-around; align-items: center; padding: 10px 16px max(20px, env(safe-area-inset-bottom, 20px)); height: 88px; z-index: 100; }
+.nav-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; cursor: pointer; opacity: 0.35; transition: opacity 0.2s, transform 0.15s; }
+.nav-btn.active { opacity: 1; }
+.nav-btn:active { transform: scale(0.88); }
+.nav-btn svg { width: 24px; height: 24px; }
+.nav-lbl { font-size: 10px; color: #fff; font-weight: 500; }
+.nav-dot { width: 4px; height: 4px; border-radius: 50%; background: #007AFF; margin-top: 2px; opacity: 0; transition: opacity 0.2s; }
+.nav-btn.active .nav-dot { opacity: 1; }
+
+/* FAB */
+.fab { position: fixed; bottom: calc(88px + 16px); right: 20px; width: 56px; height: 56px; border-radius: 50%; background: #007AFF; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 20px rgba(0,122,255,0.45); z-index: 90; transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.2s; }
+.fab:active { transform: scale(0.9); box-shadow: 0 2px 10px rgba(0,122,255,0.3); }
+.fab svg { transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1); }
+.fab.open svg { transform: rotate(45deg); }
+
+/* SHEET */
+.overlay { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0); z-index:200; display:none; backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); transition: background 0.35s ease, backdrop-filter 0.35s ease; }
+.overlay.show { display: block; background: rgba(0,0,0,0.65); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.sheet { position: fixed; bottom:0; left:50%; transform: translateX(-50%) translateY(100%); width:100%; max-width:430px; background: #1c1c1e; border-radius: 24px 24px 0 0; z-index:201; padding: 12px 20px max(32px, env(safe-area-inset-bottom, 32px)); transition: transform 0.4s cubic-bezier(0.32,0.72,0,1); max-height: 92vh; overflow-y: auto; }
+.sheet.open { transform: translateX(-50%) translateY(0); }
+.sheet-handle { width: 36px; height: 4px; background: #3c3c3e; border-radius: 99px; margin: 0 auto 20px; }
+.sheet-title { font-size: 17px; font-weight: 600; color: #fff; margin-bottom: 16px; }
+.inp-lbl { font-size: 11px; font-weight: 600; color: #555; letter-spacing: 0.8px; margin-bottom: 6px; }
+.dark-inp { background: #2c2c2e; border: none; border-radius: 12px; padding: 13px 14px; color: #fff; font-size: 15px; width: 100%; outline: none; margin-bottom: 14px; -webkit-appearance: none; transition: background 0.2s; }
+.dark-inp::placeholder { color: #555; }
+.dark-inp:focus { background: #3a3a3c; }
+.btn-add { width: 100%; padding: 15px; border-radius: 14px; border: none; background: #007AFF; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 4px; transition: transform 0.15s, opacity 0.15s; }
+.btn-add:active { transform: scale(0.97); opacity: 0.85; }
+.btn-cancel { width: 100%; padding: 15px; border-radius: 14px; border: none; background: #2c2c2e; color: #fff; font-size: 16px; font-weight: 500; cursor: pointer; margin-top: 8px; transition: opacity 0.15s; }
+.btn-cancel:active { opacity: 0.7; }
+
+/* CAT GRID */
+.cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px 20px; }
+.cat-card { border-radius: 20px; padding: 20px 16px; cursor: pointer; position: relative; transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), opacity 0.2s; animation: fadeSlideUp 0.4s ease both; }
+.cat-card:nth-child(1) { animation-delay: 0.05s; }
+.cat-card:nth-child(2) { animation-delay: 0.1s; }
+.cat-card:nth-child(3) { animation-delay: 0.15s; }
+.cat-card:nth-child(4) { animation-delay: 0.2s; }
+.cat-card:active { transform: scale(0.95); opacity: 0.85; }
+.cat-card-rec { position: absolute; top: 12px; right: 12px; font-size: 10px; background: rgba(255,255,255,0.2); color: #fff; padding: 2px 7px; border-radius: 99px; }
+.cat-icon { font-size: 28px; margin-bottom: 10px; display: block; }
+.cat-name { font-size: 15px; font-weight: 600; color: #fff; }
+.cat-count { font-size: 13px; color: rgba(255,255,255,0.65); margin-top: 3px; }
+
+/* FILTER */
+.filter-row { display: flex; gap: 8px; padding: 0 16px 16px; overflow-x: auto; scrollbar-width: none; }
+.filter-row::-webkit-scrollbar { display: none; }
+.filter-btn { flex-shrink: 0; padding: 8px 16px; border-radius: 99px; border: none; font-size: 13px; font-weight: 500; cursor: pointer; background: #1c1c1e; color: #888; transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1); }
+.filter-btn.active { background: #007AFF; color: #fff; transform: scale(1.05); }
+
+/* TODO ITEMS */
+.todo-item { background: #1c1c1e; border-radius: 16px; margin: 0 16px 10px; padding: 14px 16px; display: flex; align-items: flex-start; gap: 12px; animation: fadeSlideUp 0.35s ease both; transition: opacity 0.3s ease, transform 0.3s ease, max-height 0.4s ease; overflow: hidden; }
+.todo-item.done { opacity: 0.4; }
+.todo-item.recurring { border-left: 3px solid #5856D6; }
+.todo-item.removing { opacity: 0; transform: translateX(40px) scale(0.95); max-height: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+
+/* CHECKMARK */
+.check-btn { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #3c3c3e; background: none; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; margin-top: 1px; transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1); }
+.check-btn:active { transform: scale(0.85); }
+.check-btn.checked { background: #34C759; border-color: #34C759; transform: scale(1.1); }
+.check-btn svg { opacity: 0; transform: scale(0); transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1); }
+.check-btn.checked svg { opacity: 1; transform: scale(1); }
+
+.todo-content { flex: 1; min-width: 0; }
+.todo-title { font-size: 15px; font-weight: 500; color: #fff; margin-bottom: 5px; transition: all 0.3s ease; }
+.todo-item.done .todo-title { text-decoration: line-through; color: #555; }
+.todo-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cat-pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; font-weight: 500; }
+.due-lbl { font-size: 12px; color: #666; }
+.due-lbl.overdue { color: #FF3B30; }
+.due-lbl.today-due { color: #FF9500; }
+.prio-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.del-btn { background: none; border: none; color: #3c3c3e; font-size: 22px; cursor: pointer; padding: 0 0 0 6px; flex-shrink: 0; transition: color 0.2s, transform 0.2s; line-height: 1; }
+.del-btn:active { color: #FF3B30; transform: scale(0.8); }
+.todo-note { font-size: 12px; color: #666; margin-bottom: 5px; }
+.rec-badge { font-size: 10px; color: #7F77DD; background: rgba(127,119,221,0.15); padding: 2px 7px; border-radius: 99px; }
+
+/* PRIO & CAT SELECTORS */
+.prio-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.prio-btn { padding: 11px; border-radius: 12px; border: 2px solid transparent; background: #2c2c2e; color: #888; font-size: 13px; font-weight: 600; cursor: pointer; text-align: center; transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1); }
+.prio-btn:active { transform: scale(0.93); }
+.prio-btn.sel-hoch { background: rgba(255,59,48,0.15); border-color: #FF3B30; color: #FF3B30; transform: scale(1.04); }
+.prio-btn.sel-mittel { background: rgba(255,149,0,0.15); border-color: #FF9500; color: #FF9500; transform: scale(1.04); }
+.prio-btn.sel-niedrig { background: rgba(52,199,89,0.15); border-color: #34C759; color: #34C759; transform: scale(1.04); }
+.cat-sel-row { display: grid; grid-template-columns: repeat(2,1fr); gap: 8px; margin-bottom: 14px; }
+.cat-sel-btn { padding: 12px 8px; border-radius: 12px; border: 2px solid transparent; background: #2c2c2e; color: #888; font-size: 13px; font-weight: 500; cursor: pointer; text-align: center; transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1); }
+.cat-sel-btn:active { transform: scale(0.93); }
+.cat-sel-btn.sel { border-color: #007AFF; color: #007AFF; background: rgba(0,122,255,0.1); transform: scale(1.04); }
+
+/* STATS */
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px 20px; }
+.stat-card { background: #1c1c1e; border-radius: 18px; padding: 16px 14px; animation: fadeSlideUp 0.4s ease both; }
+.stat-card:nth-child(1){animation-delay:0.05s}
+.stat-card:nth-child(2){animation-delay:0.1s}
+.stat-card:nth-child(3){animation-delay:0.15s}
+.stat-card:nth-child(4){animation-delay:0.2s}
+.stat-emoji { font-size: 22px; margin-bottom: 10px; }
+.stat-val { font-size: 28px; font-weight: 700; color: #fff; line-height: 1; }
+.stat-lbl { font-size: 12px; color: #666; margin-top: 4px; }
+.prog-card { background: #1c1c1e; border-radius: 18px; padding: 16px; margin: 0 16px 12px; animation: fadeSlideUp 0.4s ease both; }
+.prog-header { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.prog-name { font-size: 13px; color: #888; }
+.prog-nums { font-size: 12px; color: #666; }
+.prog-track { height: 6px; background: #2c2c2e; border-radius: 99px; overflow: hidden; margin-bottom: 10px; }
+.prog-fill { height: 100%; border-radius: 99px; transition: width 0.8s cubic-bezier(0.34,1.56,0.64,1); width: 0%; }
+.sec-lbl { font-size: 12px; font-weight: 600; color: #555; letter-spacing: 0.8px; padding: 0 20px 10px; }
+.empty { text-align: center; padding: 60px 20px; animation: fadeSlideUp 0.4s ease both; }
+.empty-emoji { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+.empty-title { font-size: 17px; font-weight: 600; color: #555; margin-bottom: 6px; }
+.empty-sub { font-size: 14px; color: #444; }
+.back-lbl { font-size: 13px; color: #007AFF; cursor: pointer; margin-bottom: 4px; }
+.today-sec { padding: 0 20px 10px; font-size: 12px; font-weight: 600; color: #555; letter-spacing: 0.8px; }
+
+/* TOAST */
+.toast { position: fixed; bottom: calc(88px + 12px); left: 50%; transform: translateX(-50%) translateY(20px); background: #1c1c1e; border: 0.5px solid #2c2c2e; border-radius: 14px; padding: 12px 20px; font-size: 13px; color: #fff; opacity: 0; transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.34,1.56,0.64,1); pointer-events: none; z-index: 250; white-space: nowrap; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* CONFETTI BURST */
+@keyframes confettiBurst {
+  0% { transform: translate(0,0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+}
+.confetti-dot { position: fixed; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; z-index: 9999; animation: confettiBurst 0.7s ease-out both; }
+
+/* KEYFRAMES */
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes popIn {
+  0% { transform: scale(0.8); opacity: 0; }
+  70% { transform: scale(1.08); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.pop-in { animation: popIn 0.35s cubic-bezier(0.34,1.56,0.64,1) both; }
+</style>
+</head>
+<body>
+<div class="phone">
+
+<div class="page active" id="page-home">
+  <div class="header">
+    <div><div class="h-date" id="homeDate"></div><div class="h-title">Meine Listen</div></div>
+    <div class="h-count" id="totalCount">0 offen</div>
+  </div>
+  <div class="cat-grid" id="catGrid"></div>
+  <div class="today-sec">HEUTE FÄLLIG</div>
+  <div id="todayList"></div>
+</div>
+
+<div class="page" id="page-todos">
+  <div class="header">
+    <div><div class="back-lbl" onclick="goTo('home')">← Zurück</div><div class="h-title" id="todosTitle">Aufgaben</div></div>
+    <div class="h-count" id="todosCount">0 offen</div>
+  </div>
+  <div class="filter-row">
+    <button class="filter-btn active" onclick="setFilter('alle',this)">Alle</button>
+    <button class="filter-btn" onclick="setFilter('offen',this)">Offen</button>
+    <button class="filter-btn" onclick="setFilter('heute',this)">Heute</button>
+    <button class="filter-btn" onclick="setFilter('hoch',this)">Hoch</button>
+    <button class="filter-btn" onclick="setFilter('erledigt',this)">Erledigt</button>
+  </div>
+  <div id="todosList"></div>
+</div>
+
+<div class="page" id="page-stats">
+  <div class="header">
+    <div><div class="h-date" id="statsDate"></div><div class="h-title">Statistik</div></div>
+  </div>
+  <div id="statsContent"></div>
+</div>
+
+<nav class="nav">
+  <button class="nav-btn active" onclick="goTo('home')" id="nav-home">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="#fff" stroke-width="1.5"/><path d="M9 22V12h6v10" stroke="#fff" stroke-width="1.5"/></svg>
+    <div class="nav-lbl">Listen</div>
+    <div class="nav-dot"></div>
+  </button>
+  <button class="nav-btn" onclick="goTo('todos')" id="nav-todos">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M9 11l3 3L22 4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" stroke="#fff" stroke-width="1.5"/></svg>
+    <div class="nav-lbl">Alle</div>
+    <div class="nav-dot"></div>
+  </button>
+  <button class="nav-btn" onclick="goTo('stats')" id="nav-stats">
+    <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="12" width="4" height="8" rx="1" stroke="#fff" stroke-width="1.5"/><rect x="10" y="7" width="4" height="13" rx="1" stroke="#fff" stroke-width="1.5"/><rect x="17" y="3" width="4" height="17" rx="1" stroke="#fff" stroke-width="1.5"/></svg>
+    <div class="nav-lbl">Statistik</div>
+    <div class="nav-dot"></div>
+  </button>
+</nav>
+
+<button class="fab" id="fab" onclick="openSheet()">
+  <svg viewBox="0 0 24 24" fill="none" width="24" height="24"><line x1="12" y1="5" x2="12" y2="19" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>
+</button>
+
+<div class="overlay" id="overlay" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-title">Aufgabe hinzufügen</div>
+  <div class="inp-lbl">TITEL</div>
+  <input class="dark-inp" type="text" id="inpTitle" placeholder="Was musst du erledigen?" />
+  <div class="inp-lbl">NOTIZ (OPTIONAL)</div>
+  <input class="dark-inp" type="text" id="inpNote" placeholder="Details..." />
+  <div class="inp-lbl">KATEGORIE</div>
+  <div class="cat-sel-row" id="catSelRow"></div>
+  <div class="inp-lbl">PRIORITÄT</div>
+  <div class="prio-row">
+    <button class="prio-btn" id="pbH" onclick="setPrio('hoch')">🔴 Hoch</button>
+    <button class="prio-btn" id="pbM" onclick="setPrio('mittel')">🟡 Mittel</button>
+    <button class="prio-btn sel-niedrig" id="pbL" onclick="setPrio('niedrig')">🟢 Niedrig</button>
+  </div>
+  <div class="inp-lbl">FÄLLIGKEITSDATUM (OPTIONAL)</div>
+  <input class="dark-inp" type="date" id="inpDue" />
+  <button class="btn-add" onclick="addTodo()">Hinzufügen</button>
+  <button class="btn-cancel" onclick="closeSheet()">Abbrechen</button>
+</div>
+
+<div class="toast" id="toast"></div>
+</div>
+
+<script>
+const CATS=[
+  {id:'schule',   name:'Schule',   icon:'📚', color:'#5856D6', light:'rgba(88,86,214,0.2)'},
+  {id:'alltag',   name:'Alltag',   icon:'🏠', color:'#34C759', light:'rgba(52,199,89,0.2)'},
+  {id:'fitness',  name:'Fitness',  icon:'🏋️', color:'#FF9500', light:'rgba(255,149,0,0.2)'},
+  {id:'sonstiges',name:'Sonstiges',icon:'⭐', color:'#AF52DE', light:'rgba(175,82,222,0.2)'},
+];
+const PRIO_COL={hoch:'#FF3B30',mittel:'#FF9500',niedrig:'#34C759'};
+const CONFETTI_COLORS=['#FF3B30','#FF9500','#34C759','#007AFF','#AF52DE','#5856D6','#FFD60A'];
+
+function sv(k,v){try{localStorage.setItem('td_'+k,JSON.stringify(v));}catch(e){}}
+function ld(k,d){try{const v=localStorage.getItem('td_'+k);return v!==null?JSON.parse(v):d;}catch(e){return d;}}
+const todayISO=()=>new Date().toISOString().slice(0,10);
+const getWeek=()=>{const d=new Date();const jan=new Date(d.getFullYear(),0,1);return Math.ceil(((d-jan)/86400000+jan.getDay()+1)/7);};
+const isMonday=()=>new Date().getDay()===1;
+
+const DEFAULT_TODOS=[
+  {id:'def_1',title:'Hausaufgaben',     cat:'schule', prio:'hoch',   due:'',note:'',done:false,recurring:false,created:todayISO()},
+  {id:'def_2',title:'Stoff durchgehen', cat:'schule', prio:'hoch',   due:'',note:'',done:false,recurring:false,created:todayISO()},
+  {id:'def_3',title:'Zimmer aufräumen', cat:'alltag', prio:'mittel', due:'',note:'',done:false,recurring:false,created:todayISO()},
+  {id:'def_4',title:'Müll rausbringen', cat:'alltag', prio:'mittel', due:'',note:'Jeden Montag',done:false,recurring:true,recurringDay:1,created:todayISO()},
+  {id:'def_5',title:'Proteinziel erreichen',cat:'fitness',prio:'hoch',  due:'',note:'Ziel: 155g',done:false,recurring:false,created:todayISO()},
+  {id:'def_6',title:'Schlaf 8h',            cat:'fitness',prio:'mittel',due:'',note:'',done:false,recurring:false,created:todayISO()},
+  {id:'def_7',title:'Wasser trinken 2–3L',  cat:'fitness',prio:'mittel',due:'',note:'',done:false,recurring:false,created:todayISO()},
+  {id:'def_8',title:'Dehnübungen nach Training',cat:'fitness',prio:'niedrig',due:'',note:'',done:false,recurring:false,created:todayISO()},
+];
+
+let todos=ld('todos',null);
+if(todos===null){todos=DEFAULT_TODOS;sv('todos',todos);}
+
+function handleRecurring(){
+  const wk='week_'+getWeek()+'_'+new Date().getFullYear();
+  if(ld('lastRecurWeek','')!==wk&&isMonday()){
+    todos=todos.map(t=>t.recurring?{...t,done:false}:t);
+    sv('todos',todos);sv('lastRecurWeek',wk);
+  }
+}
+handleRecurring();
+
+let selPrio='niedrig',selCat='schule',activeFilter='alle',curPage='home',filterCat=null;
+const ds=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+document.getElementById('homeDate').textContent=ds;
+document.getElementById('statsDate').textContent=ds;
+
+// ===== NAV =====
+function goTo(page,catId){
+  const prev=document.getElementById('page-'+curPage);
+  if(prev){prev.classList.remove('visible');setTimeout(()=>{if(prev.id!=='page-'+page)prev.style.display='none';},300);}
+
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  const nb=document.getElementById('nav-'+page);
+  if(nb)nb.classList.add('active');
+
+  curPage=page; filterCat=catId||null;
+  const el=document.getElementById('page-'+page);
+  el.style.display='block';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('visible')));
+
+  document.getElementById('fab').style.display=page==='stats'?'none':'flex';
+  if(page==='home')renderHome();
+  else if(page==='todos'){
+    const cat=catId?CATS.find(c=>c.id===catId):null;
+    document.getElementById('todosTitle').textContent=cat?cat.name:'Alle Aufgaben';
+    renderTodos();
+  }
+  else if(page==='stats')renderStats();
+}
+
+// ===== SHEET =====
+function openSheet(){
+  document.getElementById('overlay').classList.add('show');
+  document.getElementById('sheet').classList.add('open');
+  document.getElementById('fab').classList.add('open');
+  if(filterCat)selCat=filterCat;
+  renderCatSel(); setPrio('niedrig');
+  document.getElementById('inpDue').value='';
+  setTimeout(()=>document.getElementById('inpTitle').focus(),400);
+}
+function closeSheet(){
+  document.getElementById('overlay').classList.remove('show');
+  document.getElementById('sheet').classList.remove('open');
+  document.getElementById('fab').classList.remove('open');
+  document.getElementById('inpTitle').value='';
+  document.getElementById('inpNote').value='';
+}
+function setPrio(p){
+  selPrio=p;
+  document.getElementById('pbH').className='prio-btn'+(p==='hoch'?' sel-hoch':'');
+  document.getElementById('pbM').className='prio-btn'+(p==='mittel'?' sel-mittel':'');
+  document.getElementById('pbL').className='prio-btn'+(p==='niedrig'?' sel-niedrig':'');
+}
+function renderCatSel(){
+  document.getElementById('catSelRow').innerHTML=CATS.map(c=>
+    `<button class="cat-sel-btn${selCat===c.id?' sel':''}" onclick="selCatFn('${c.id}')">${c.icon} ${c.name}</button>`
+  ).join('');
+}
+function selCatFn(id){selCat=id;renderCatSel();}
+
+// ===== ADD =====
+function addTodo(){
+  const title=document.getElementById('inpTitle').value.trim();
+  if(!title){shakeInput('inpTitle');return;}
+  todos.push({id:Date.now()+'',title,note:document.getElementById('inpNote').value.trim(),cat:selCat,prio:selPrio,due:document.getElementById('inpDue').value,done:false,recurring:false,created:todayISO()});
+  sv('todos',todos);
+  closeSheet();
+  showToast('✅ Aufgabe hinzugefügt!');
+  if(curPage==='home')renderHome();
+  else renderTodos();
+}
+function shakeInput(id){
+  const el=document.getElementById(id);
+  el.style.animation='none';
+  el.style.background='rgba(255,59,48,0.15)';
+  setTimeout(()=>{el.style.background='';},600);
+}
+
+// ===== TOGGLE =====
+function toggleDone(id,el){
+  const t=todos.find(x=>x.id===id);
+  if(!t)return;
+  t.done=!t.done;
+  if(t.done){
+    t.doneDate=todayISO();
+    // confetti burst
+    const rect=document.getElementById('cb_'+id)?.getBoundingClientRect();
+    if(rect) burst(rect.left+rect.width/2, rect.top+rect.height/2);
+  }
+  sv('todos',todos);
+  // Animate item
+  const item=document.getElementById('ti_'+id);
+  if(item){
+    item.classList.toggle('done',t.done);
+    const cb=item.querySelector('.check-btn');
+    if(cb)cb.classList.toggle('checked',t.done);
+    const title=item.querySelector('.todo-title');
+    if(title){title.style.textDecoration=t.done?'line-through':'none';title.style.color=t.done?'#555':'#fff';}
+  }
+  updateCounts();
+}
+
+function burst(x,y){
+  for(let i=0;i<10;i++){
+    const d=document.createElement('div');
+    d.className='confetti-dot';
+    const angle=Math.random()*Math.PI*2;
+    const dist=40+Math.random()*60;
+    d.style.setProperty('--tx',Math.cos(angle)*dist+'px');
+    d.style.setProperty('--ty',Math.sin(angle)*dist+'px');
+    d.style.left=x+'px'; d.style.top=y+'px';
+    d.style.background=CONFETTI_COLORS[Math.floor(Math.random()*CONFETTI_COLORS.length)];
+    d.style.animationDelay=Math.random()*0.1+'s';
+    document.body.appendChild(d);
+    setTimeout(()=>d.remove(),800);
+  }
+}
+
+// ===== DELETE =====
+function deleteTodo(id){
+  const t=todos.find(x=>x.id===id);
+  if(t&&t.recurring){showToast('🔄 Wiederkehrende Aufgaben können nicht gelöscht werden');return;}
+  const item=document.getElementById('ti_'+id);
+  if(item){
+    item.classList.add('removing');
+    setTimeout(()=>{
+      todos=todos.filter(x=>x.id!==id);
+      sv('todos',todos);
+      item.remove();
+      updateCounts();
+    },350);
+  }
+}
+
+// ===== HELPERS =====
+function updateCounts(){
+  const open=todos.filter(t=>!t.done).length;
+  document.getElementById('totalCount').textContent=open+' offen';
+  if(curPage==='todos'||curPage==='home'){
+    const tc=document.getElementById('todosCount');
+    if(tc){
+      let list=todos;
+      if(filterCat)list=list.filter(t=>t.cat===filterCat);
+      tc.textContent=list.filter(t=>!t.done).length+' offen';
+    }
+  }
+}
+function getDueLbl(due){
+  if(!due)return null;
+  const t=todayISO();
+  if(due<t)return{txt:'Überfällig',cls:'overdue'};
+  if(due===t)return{txt:'Heute',cls:'today-due'};
+  return{txt:new Date(due+'T12:00:00').toLocaleDateString('de-DE',{day:'numeric',month:'short'}),cls:''};
+}
+function getCat(id){return CATS.find(c=>c.id===id)||CATS[3];}
+
+function todoHtml(t,delay=0){
+  const cat=getCat(t.cat);
+  const dl=getDueLbl(t.due);
+  return`<div class="todo-item${t.done?' done':''}${t.recurring?' recurring':''}" id="ti_${t.id}" style="animation-delay:${delay}s">
+    <button class="check-btn${t.done?' checked':''}" id="cb_${t.id}" onclick="toggleDone('${t.id}',this)">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="todo-content">
+      <div class="todo-title">${t.title}</div>
+      ${t.note?`<div class="todo-note">${t.note}</div>`:''}
+      <div class="todo-meta">
+        <span class="cat-pill" style="background:${cat.light};color:${cat.color}">${cat.icon} ${cat.name}</span>
+        <div class="prio-dot" style="background:${PRIO_COL[t.prio]}"></div>
+        ${t.recurring?`<span class="rec-badge">🔄 Wöchentlich</span>`:''}
+        ${dl?`<span class="due-lbl ${dl.cls}">${dl.txt}</span>`:''}
+      </div>
+    </div>
+    ${!t.recurring?`<button class="del-btn" onclick="deleteTodo('${t.id}')">×</button>`:''}
+  </div>`;
+}
+
+// ===== RENDER HOME =====
+function renderHome(){
+  const open=todos.filter(t=>!t.done);
+  document.getElementById('totalCount').textContent=open.length+' offen';
+  document.getElementById('catGrid').innerHTML=CATS.map(cat=>{
+    const o=todos.filter(t=>t.cat===cat.id&&!t.done).length;
+    const total=todos.filter(t=>t.cat===cat.id).length;
+    const hasRec=todos.some(t=>t.cat===cat.id&&t.recurring);
+    return`<div class="cat-card" style="background:${cat.color}" onclick="goTo('todos','${cat.id}')">
+      ${hasRec?`<span class="cat-card-rec">🔄</span>`:''}
+      <span class="cat-icon">${cat.icon}</span>
+      <div class="cat-name">${cat.name}</div>
+      <div class="cat-count">${o} offen · ${total} gesamt</div>
+    </div>`;
+  }).join('');
+  const today=todayISO();
+  const tdy=todos.filter(t=>!t.done&&(t.due===today||(t.recurring&&isMonday())));
+  const el=document.getElementById('todayList');
+  el.innerHTML=tdy.length===0
+    ?'<div style="padding:0 16px 20px;font-size:13px;color:#444;text-align:center">Nichts heute fällig 🎉</div>'
+    :tdy.map((t,i)=>todoHtml(t,i*0.05)).join('');
+}
+
+// ===== RENDER TODOS =====
+function setFilter(f,btn){
+  activeFilter=f;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTodos();
+}
+function renderTodos(){
+  let list=[...todos];
+  if(filterCat)list=list.filter(t=>t.cat===filterCat);
+  const today=todayISO();
+  if(activeFilter==='offen')list=list.filter(t=>!t.done);
+  else if(activeFilter==='heute')list=list.filter(t=>t.due===today&&!t.done);
+  else if(activeFilter==='hoch')list=list.filter(t=>t.prio==='hoch'&&!t.done);
+  else if(activeFilter==='erledigt')list=list.filter(t=>t.done);
+  document.getElementById('todosCount').textContent=list.filter(t=>!t.done).length+' offen';
+  const el=document.getElementById('todosList');
+  if(!list.length){
+    el.innerHTML='<div class="empty"><div class="empty-emoji">✅</div><div class="empty-title">Alles erledigt!</div><div class="empty-sub">Tippe + um eine neue Aufgabe hinzuzufügen</div></div>';
+    return;
+  }
+  const po={hoch:0,mittel:1,niedrig:2};
+  list.sort((a,b)=>{
+    if(a.done!==b.done)return a.done?1:-1;
+    if(po[a.prio]!==po[b.prio])return po[a.prio]-po[b.prio];
+    if(a.due&&b.due)return a.due.localeCompare(b.due);
+    return a.due?-1:b.due?1:0;
+  });
+  el.innerHTML=list.map((t,i)=>todoHtml(t,i*0.04)).join('');
+}
+
+// ===== RENDER STATS =====
+function renderStats(){
+  const total=todos.length,done=todos.filter(t=>t.done).length,open=total-done;
+  const today=todayISO();
+  const doneToday=todos.filter(t=>t.done&&t.doneDate===today).length;
+  const overdue=todos.filter(t=>!t.done&&t.due&&t.due<today).length;
+  let html=`<div class="stats-grid">
+    <div class="stat-card"><div class="stat-emoji">✅</div><div class="stat-val">${done}</div><div class="stat-lbl">Erledigt gesamt</div></div>
+    <div class="stat-card"><div class="stat-emoji">📋</div><div class="stat-val">${open}</div><div class="stat-lbl">Noch offen</div></div>
+    <div class="stat-card"><div class="stat-emoji">⚡</div><div class="stat-val">${doneToday}</div><div class="stat-lbl">Heute erledigt</div></div>
+    <div class="stat-card"><div class="stat-emoji">⚠️</div><div class="stat-val" style="color:${overdue>0?'#FF3B30':'#fff'}">${overdue}</div><div class="stat-lbl">Überfällig</div></div>
+  </div>
+  <div class="sec-lbl">NACH KATEGORIE</div>
+  <div class="prog-card">
+    ${CATS.map(cat=>{
+      const ct=todos.filter(t=>t.cat===cat.id).length;
+      const cd=todos.filter(t=>t.cat===cat.id&&t.done).length;
+      if(ct===0)return'';
+      const cp=Math.round(cd/ct*100);
+      return`<div class="prog-header"><span class="prog-name">${cat.icon} ${cat.name}</span><span class="prog-nums">${cd}/${ct} · ${cp}%</span></div>
+      <div class="prog-track" style="margin-bottom:10px"><div class="prog-fill" id="pf_${cat.id}" style="background:${cat.color}"></div></div>`;
+    }).join('')}
+    ${CATS.every(c=>todos.filter(t=>t.cat===c.id).length===0)?'<div style="text-align:center;color:#444;font-size:13px;padding:16px 0">Noch keine Daten</div>':''}
+  </div>
+  <div class="sec-lbl">NACH PRIORITÄT</div>
+  ${['hoch','mittel','niedrig'].map(p=>{
+    const pt=todos.filter(t=>t.prio===p).length;
+    const pd=todos.filter(t=>t.prio===p&&t.done).length;
+    if(pt===0)return'';
+    const pp=Math.round(pd/pt*100);
+    const lbl={hoch:'🔴 Hoch',mittel:'🟡 Mittel',niedrig:'🟢 Niedrig'}[p];
+    return`<div class="prog-card" style="margin-bottom:10px">
+      <div class="prog-header"><span class="prog-name">${lbl}</span><span class="prog-nums">${pd}/${pt} · ${pp}%</span></div>
+      <div class="prog-track"><div class="prog-fill" id="pp_${p}" style="background:${PRIO_COL[p]}"></div></div>
+    </div>`;
+  }).join('')}`;
+  document.getElementById('statsContent').innerHTML=html;
+  // Animate bars after render
+  setTimeout(()=>{
+    CATS.forEach(c=>{
+      const ct=todos.filter(t=>t.cat===c.id).length;
+      const cd=todos.filter(t=>t.cat===c.id&&t.done).length;
+      const el=document.getElementById('pf_'+c.id);
+      if(el&&ct>0)el.style.width=Math.round(cd/ct*100)+'%';
+    });
+    ['hoch','mittel','niedrig'].forEach(p=>{
+      const pt=todos.filter(t=>t.prio===p).length;
+      const pd=todos.filter(t=>t.prio===p&&t.done).length;
+      const el=document.getElementById('pp_'+p);
+      if(el&&pt>0)el.style.width=Math.round(pd/pt*100)+'%';
+    });
+  },200);
+}
+
+// ===== TOAST =====
+function showToast(msg){
+  const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+// Init
+requestAnimationFrame(()=>{
+  const home=document.getElementById('page-home');
+  home.style.display='block';
+  requestAnimationFrame(()=>home.classList.add('visible'));
+  renderHome();
+});
+</script>
+</body>
+</html>
